@@ -145,6 +145,8 @@ class WatchdogServiceProvider extends ServiceProvider
       system-watchdog-task_.cancel
 
   remove-dog_ dog/Watchdog:
+    // The dog might have been replaced by a new one with the same id.
+    if (dogs_.get dog.id) != dog: return
     logger_.info "removing watchdog" --tags={ "id": dog.id }
     dogs_.remove dog.id
 
