@@ -101,9 +101,9 @@ class WatchdogServiceProvider extends ServiceProvider
     unreachable
 
   start-system-watchdog-if-necessary_:
-    if system-watchdog-task_: return
-
     mutex_.do:
+      if system-watchdog-task_: return
+
       logger_.debug "starting system watchdog"
       system-watchdog_.start --ms=granularity-ms_
       system-watchdog-task_ = task::
@@ -129,22 +129,29 @@ class WatchdogServiceProvider extends ServiceProvider
               mutex_.do: system-watchdog_.feed
               sleep --ms=(granularity-ms_ / 2)
         finally:
-          system-watchdog-task_ = null
+          // The watchdog might have been stopped and started again in the meantime.
+          if identical system-watchdog-task_ Task.current: system-watchdog-task_ = null
 
   stop-system-watchdog-if-possible_:
-    if not system-watchdog-task_: return
-
-    needs-watching := dogs_.any: | _ dog/Watchdog | not dog.is-stopped
-    if needs-watching: return
-
-    // Shutdown the system watchdog.
     mutex_.do:
+      if not system-watchdog-task_: return
+
+      needs-watching := dogs_.any: | _ dog/Watchdog | not dog.is-stopped
+      if needs-watching: return
+
+      // Shutdown the system watchdog.
       logger_.info "stopping system watchdog"
       system-watchdog_.stop
 
-      system-watchdog-task_.cancel
+      // The task only ends later. Forget it now, so a dog that is started before
+      // that gets a new one.
+      system-task := system-watchdog-task_
+      system-watchdog-task_ = null
+      system-task.cancel
 
   remove-dog_ dog/Watchdog:
+    // The dog might have been replaced by a new one with the same id.
+    if (dogs_.get dog.id) != dog: return
     logger_.info "removing watchdog" --tags={ "id": dog.id }
     dogs_.remove dog.id
 
